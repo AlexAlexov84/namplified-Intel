@@ -1,0 +1,46 @@
+name: Build NAMplified (macOS Intel x86_64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-macos-intel:
+    name: Build VST3 & AU (Intel x86_64)
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Inspect repository structure
+        run: ls -la
+
+      - name: Configure CMake (x86_64)
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="13.0"
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel $(sysctl -n hw.ncpu)
+
+      - name: Prepare Artifacts
+        run: |
+          mkdir -p release_pkg
+          find build -name "*.vst3" -exec cp -R {} release_pkg/ \;
+          find build -name "*.component" -exec cp -R {} release_pkg/ \;
+          find build -name "*.app" -exec cp -R {} release_pkg/ \;
+          ls -la release_pkg
+          file release_pkg/*.vst3/Contents/MacOS/* || true
+
+      - name: Upload macOS Intel Plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAMplified-macOS-Intel-x86_64
+          path: release_pkg/
+          if-no-files-found: error

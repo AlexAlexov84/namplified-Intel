@@ -1,0 +1,37 @@
+name: Security Audit
+
+on:
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (no submodules)
+        uses: actions/checkout@v4
+
+      - name: 1. List files and check for hidden binaries/scripts
+        run: |
+          echo "=== TREE ==="
+          find . -maxdepth 3 -not -path '*/.git*'
+          echo "=== BINARIES & SCRIPTS ==="
+          find . -not -path '*/.git*' -type f \( -name "*.dylib" -o -name "*.a" -o -name "*.so" -o -name "*.dll" -o -name "*.exe" -o -name "*.sh" -o -name "*.py" -o -name "*.command" \)
+
+      - name: 2. Check CMake & submodules for external downloads or commands
+        run: |
+          echo "=== .gitmodules ==="
+          cat .gitmodules 2>/dev/null || echo "No .gitmodules"
+          echo "=== CMakeLists external URLs & commands ==="
+          grep -rnE "GIT_REPOSITORY|FetchContent|file\(DOWNLOAD|execute_process|http://|https://" --include="CMakeLists.txt" --include="*.cmake" . || true
+
+      - name: 3. Scan source code for network, telemetry, shell & sensitive paths
+        run: |
+          echo "=== NETWORK & TELEMETRY ==="
+          grep -rniE "http://|https://|ws://|wss://|URL\(|WebInputStream|NSURLSession|CFNetwork|curl|socket\(|connect\(|send\(|withPOSTData|telemetry|analytics|webhook|discord|telegram|pastebin" \
+            --exclude-dir=.git --exclude-dir=JUCE --exclude-dir=libs --exclude-dir=third_party --exclude-dir=external --exclude-dir=modules \
+            --include="*.cpp" --include="*.h" --include="*.hpp" --include="*.mm" --include="*.m" --include="*.c" . || true
+
+          echo "=== SHELL EXECUTION & SENSITIVE ACCESS ==="
+          grep -rniE "system\(|popen\(|execv|execl|ChildProcess|NSTask|osascript|SecItem|Keychain|\.ssh|Cookies|Login Data|getenv\(|base64" \
+            --exclude-dir=.git --exclude-dir=JUCE --exclude-dir=libs --exclude-dir=third_party --exclude-dir=external --exclude-dir=modules \
+            --include="*.cpp" --include="*.h" --include="*.hpp" --include="*.mm" --include="*.m" --include="*.c" . || true
